@@ -60,6 +60,15 @@ bin\Debug\PWFAuthCpp.exe
 
 应用在显示登录窗口之前，会先离线运行一次 AES/HMAC 往返自检。真正登录仍需要应用密钥和有效的许可证密钥
 
+## 签名回复第二版（1.7）
+
+现在每个请求都会发送 `X-PWF-Reply-Version: 2`，只有当服务器的签名（PWF-REPLY-V2）还覆盖了该请求的查询字符串、`Authorization` 请求头和应用密钥时，`PwfClient` 才会接受回复。代理如果用另一个应用的密钥把请求发给那个应用，或者在途中改动请求，得到的回复都会被客户端以 `PwfSecurityError` 拒绝，用旧方式（PWF-REPLY-V1）签名的回复也一样
+
+- User-Agent 现在是 `PwfAuthCpp/1.7`
+- pwfauth.com 两个版本都签名，所以用 1.6 及更早版本构建的程序仍可继续使用
+
+把新的 `PwfClient.cpp` 复制到你的项目中；`PwfClient.h`、`ServerPublicKey.h` 和 `ProductionPolicy.h` 没有变化
+
 ## 机器 ID：2026-11-29（1.6）
 
 `PwfClient` 把许可证绑定到 Windows 的 MachineGuid，它从注册表的 64 位视图读取，与 .NET、Python 和 Node 包发送的是同一个 ID，现在 32 位程序也一样。以前 Windows 无法提供 MachineGuid 时，1.5 及更早版本会改为发送计算机名，连计算机名都取不到时发送 `unknown-host`，而这些值可能与其他电脑相同。1.6 不再发送任何编造的值：在这样的电脑上，`Login`、`AccountLogin` 和 `HardwareId()` 会抛出 `PwfHardwareIdError`

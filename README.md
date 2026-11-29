@@ -87,6 +87,20 @@ bin\Debug\PWFAuthCpp.exe
 The application runs an offline AES/HMAC round-trip self-test before showing the
 sign-in window. A real login still requires the application secret and a valid key
 
+## Signed replies, version 2 (1.7)
+
+Every request now sends `X-PWF-Reply-Version: 2`, and `PwfClient` accepts a reply only when the
+server's signature (PWF-REPLY-V2) also covers the query string, the `Authorization` header and the
+app secret of that request. A proxy that sends a call to another app with that app's secret, or
+changes the request on the way, gets a reply the client refuses with `PwfSecurityError`, and so does
+a reply signed the old way (PWF-REPLY-V1)
+
+- The User-Agent is now `PwfAuthCpp/1.7`
+- pwfauth.com signs both versions, so programs built with 1.6 and older keep working
+
+Copy the new `PwfClient.cpp` into your project; `PwfClient.h`, `ServerPublicKey.h` and
+`ProductionPolicy.h` are unchanged
+
 ## Machine id - 2026-11-29 (1.6)
 
 `PwfClient` binds a license to the Windows MachineGuid, read from the 64-bit view of the

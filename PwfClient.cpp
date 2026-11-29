@@ -1053,7 +1053,7 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         requestPath.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
     InternetHandle session(WinHttpOpen(
-        L"PwfAuthCpp/1.6 (+https://pwfauth.com)",
+        L"PwfAuthCpp/1.7 (+https://pwfauth.com)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,
@@ -1070,8 +1070,10 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         ThrowNetworkError("Connecting");
     }
     const DWORD flags = parts.nScheme == INTERNET_SCHEME_HTTPS ? WINHTTP_FLAG_SECURE : 0;
+    // 1.7: X-PWF-Reply-Version: 2 asks for PWF-REPLY-V2, whose signature also covers the query string, the
+    // Authorization header and the app secret of this request
     const std::wstring headers = L"Content-Type: application/json\r\nX-App-Secret: " +
-        Utf8ToWide(appSecret_) + L"\r\nX-PWF-Nonce: " + Utf8ToWide(nonce) + L"\r\n";
+        Utf8ToWide(appSecret_) + L"\r\nX-PWF-Nonce: " + Utf8ToWide(nonce) + L"\r\nX-PWF-Reply-Version: 2\r\n";
     void* requestData = body.empty() ? WINHTTP_NO_REQUEST_DATA :
         static_cast<void*>(const_cast<char*>(body.data()));
 
@@ -1141,7 +1143,14 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
     if (!WinHttpQueryHeaders(request, WINHTTP_QUERY_CUSTOM, L"X-PWF-Signature",
         signatureBuffer, &signatureBytes, WINHTTP_NO_HEADER_INDEX))
         throw PwfSecurityError("Missing server signature.");
-    const std::string material = "PWF-REPLY-V1\n" + nonce + "\nPOST\n" + WideToUtf8(path) +
+    // PWF-REPLY-V2: the path and its query string (after the "?"), the Authorization header (this client sends
+    // none, so "") and the app secret this request carried
+    const std::string fullPath = WideToUtf8(path);
+    const std::size_t question = fullPath.find('?');
+    const std::string signedPath = question == std::string::npos ? fullPath : fullPath.substr(0, question);
+    const std::string query = question == std::string::npos ? std::string() : fullPath.substr(question + 1);
+    const std::string material = "PWF-REPLY-V2\n" + nonce + "\nPOST\n" + signedPath +
+        "\n" + HexLower(Sha256(query)) + "\n" + HexLower(Sha256(std::string())) + "\n" + HexLower(Sha256(appSecret_)) +
         "\n" + HexLower(Sha256(body)) + "\n" + std::to_string(reply.status) +
         "\n" + HexLower(Sha256(reply.body));
     if (!VerifyServerSignature(material, WideToUtf8(signatureBuffer)))

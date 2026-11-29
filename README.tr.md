@@ -60,6 +60,15 @@ bin\Debug\PWFAuthCpp.exe
 
 Uygulama, giriş penceresini göstermeden önce çevrimdışı bir AES/HMAC gidiş-dönüş öz testi çalıştırır. Gerçek bir giriş için yine de uygulama gizli anahtarı ve geçerli bir anahtar gerekir
 
+## İmzalı yanıtlar, 2. sürüm (1.7)
+
+Her istek artık `X-PWF-Reply-Version: 2` gönderir ve `PwfClient` bir yanıtı ancak sunucunun imzası (PWF-REPLY-V2) o isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsıyorsa kabul eder. Bir çağrıyı başka bir uygulamaya o uygulamanın gizli anahtarıyla gönderen ya da isteği yolda değiştiren bir proxy, istemcinin `PwfSecurityError` ile reddettiği bir yanıt alır; eski yöntemle (PWF-REPLY-V1) imzalanmış bir yanıt da reddedilir
+
+- User-Agent artık `PwfAuthCpp/1.7`
+- pwfauth.com her iki sürümü de imzalar, bu yüzden 1.6 ve öncesiyle derlenmiş programlar çalışmaya devam eder
+
+Yeni `PwfClient.cpp` dosyasını projenize kopyalayın; `PwfClient.h`, `ServerPublicKey.h` ve `ProductionPolicy.h` değişmedi
+
 ## Makine kimliği: 2026-11-29 (1.6)
 
 `PwfClient`, bir lisansı kayıt defterinin 64 bit görünümünden okunan Windows MachineGuid değerine bağlar: .NET, Python ve Node paketlerinin gönderdiği kimliğin aynısı, artık 32 bit programlarda da. Windows MachineGuid vermediğinde 1.5 ve önceki sürümler bunun yerine bilgisayar adını, o da alınamazsa `unknown-host` gönderiyordu; başka bilgisayarlar da bu değerleri paylaşabilir. 1.6 uydurma hiçbir şey göndermez: böyle bir bilgisayarda `Login`, `AccountLogin` ve `HardwareId()` `PwfHardwareIdError` hatası verir
