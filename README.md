@@ -87,6 +87,33 @@ bin\Debug\PWFAuthCpp.exe
 The application runs an offline AES/HMAC round-trip self-test before showing the
 sign-in window. A real login still requires the application secret and a valid key
 
+## Machine id - 2026-11-29 (1.6)
+
+`PwfClient` binds a license to the Windows MachineGuid, read from the 64-bit view of the
+registry: the same id the .NET, Python and Node packages send, now in 32-bit programs too.
+When Windows gave no MachineGuid, 1.5 and older sent the computer name instead, or
+`unknown-host` when even that failed, and other PCs could share those. 1.6 sends nothing
+made up: on such a PC `Login`, `AccountLogin` and `HardwareId()` throw `PwfHardwareIdError`
+
+```cpp
+try
+{
+    PwfResponse login = client.Login(licenseKey);
+    if (!login.Success())
+        return ShowError(login.Message());
+}
+catch (const PwfHardwareIdError& error)
+{
+    return ShowError(error.what());   // this PC has no Windows machine id
+}
+```
+
+- Every PC with a MachineGuid sends exactly the id it sent before, so no key has to move
+- The User-Agent is now `PwfAuthCpp/1.6`
+
+Copy the new `PwfClient.h` and `PwfClient.cpp` into your project; `ServerPublicKey.h` and
+`ProductionPolicy.h` are unchanged
+
 ## Protected files - 2026-11-07 (1.5)
 
 A protected file is a file your program needs that is kept on the PWF Auth server and given

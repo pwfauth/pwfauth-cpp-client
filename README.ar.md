@@ -60,6 +60,28 @@ bin\Debug\PWFAuthCpp.exe
 
 يُجري التطبيق اختباراً ذاتياً دون اتصال لدورة AES/HMAC كاملة قبل عرض نافذة تسجيل الدخول. أما تسجيل الدخول الحقيقي فيتطلب سر التطبيق ومفتاحاً صالحاً
 
+## معرّف الجهاز (1.6، بتاريخ 2026-11-29)
+
+يربط `PwfClient` الترخيص بقيمة MachineGuid في Windows، وتُقرأ من عرض 64 بت في سجل النظام: وهي المعرّف نفسه الذي ترسله حزم .NET وPython وNode، والآن في البرامج بـ 32 بت أيضاً. وعندما لم يكن Windows يعطي قيمة MachineGuid، كانت الإصدارات 1.5 وما قبلها ترسل اسم الكمبيوتر بدلاً منها، أو `unknown-host` إذا تعذّر حتى ذلك، وقد تشترك أجهزة أخرى في هذه القيم. أما الإصدار 1.6 فلا يرسل أي قيمة مختلَقة: على جهاز كهذا ترمي `Login` و`AccountLogin` و`HardwareId()` الخطأ `PwfHardwareIdError`
+
+```cpp
+try
+{
+    PwfResponse login = client.Login(licenseKey);
+    if (!login.Success())
+        return ShowError(login.Message());
+}
+catch (const PwfHardwareIdError& error)
+{
+    return ShowError(error.what());   // this PC has no Windows machine id
+}
+```
+
+- كل جهاز يملك قيمة MachineGuid يرسل المعرّف نفسه الذي كان يرسله تماماً، فلا يحتاج أي مفتاح إلى النقل
+- صار User-Agent الآن `PwfAuthCpp/1.6`
+
+انسخ الملفين الجديدين `PwfClient.h` و`PwfClient.cpp` إلى مشروعك؛ أما `ServerPublicKey.h` و`ProductionPolicy.h` فلم يتغيّرا
+
 ## الملفات المحمية (1.5، بتاريخ 2026-11-07)
 
 الملف المحمي ملف يحتاجه برنامجك، يبقى على خادم PWF Auth ولا يصل إلا إلى برنامج سجّل الدخول (أضفه من لوحة التحكم: App settings → Files). يمكن تعطيل أي فحص داخل مكتبة DLL بتعديلها، لكن ذلك لا ينفع مع جزء يبقى على الخادم: ضع في ملف محمي شيئاً لا تعمل المكتبة من دونه، فلا تجد النسخة التي تخطّت تسجيل الدخول ما تشغّله. صار في `PwfClient` الآن:

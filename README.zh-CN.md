@@ -60,6 +60,28 @@ bin\Debug\PWFAuthCpp.exe
 
 应用在显示登录窗口之前，会先离线运行一次 AES/HMAC 往返自检。真正登录仍需要应用密钥和有效的许可证密钥
 
+## 机器 ID：2026-11-29（1.6）
+
+`PwfClient` 把许可证绑定到 Windows 的 MachineGuid，它从注册表的 64 位视图读取，与 .NET、Python 和 Node 包发送的是同一个 ID，现在 32 位程序也一样。以前 Windows 无法提供 MachineGuid 时，1.5 及更早版本会改为发送计算机名，连计算机名都取不到时发送 `unknown-host`，而这些值可能与其他电脑相同。1.6 不再发送任何编造的值：在这样的电脑上，`Login`、`AccountLogin` 和 `HardwareId()` 会抛出 `PwfHardwareIdError`
+
+```cpp
+try
+{
+    PwfResponse login = client.Login(licenseKey);
+    if (!login.Success())
+        return ShowError(login.Message());
+}
+catch (const PwfHardwareIdError& error)
+{
+    return ShowError(error.what());   // this PC has no Windows machine id
+}
+```
+
+- 每台有 MachineGuid 的电脑发送的 ID 与以前完全相同，因此不需要迁移任何密钥
+- User-Agent 现在是 `PwfAuthCpp/1.6`
+
+把新的 `PwfClient.h` 和 `PwfClient.cpp` 复制到你的项目中；`ServerPublicKey.h` 和 `ProductionPolicy.h` 没有变化
+
 ## 受保护的文件：2026-11-07（1.5）
 
 受保护的文件是你的程序需要、保存在 PWF Auth 服务器上、只提供给已登录程序的文件（在后台添加：App settings → Files）。DLL 里的检查可以被修补掉，但留在服务器上的部分去不掉：把 DLL 离不开的内容放进受保护的文件，跳过登录的副本就没有东西可运行。`PwfClient` 新增了以下函数：

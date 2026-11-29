@@ -404,12 +404,17 @@ namespace
             }
             RegCloseKey(key);
         }
+        // No stand-in: the computer name or a fixed word can be shared by other PCs. Login,
+        // AccountLogin and HardwareId() throw PwfHardwareIdError instead
+        return std::string{};
+    }
 
-        std::array<wchar_t, MAX_COMPUTERNAME_LENGTH + 1> name{};
-        DWORD length = static_cast<DWORD>(name.size());
-        if (GetComputerNameW(name.data(), &length) && length > 0)
-            return WideToUtf8(std::wstring(name.data(), length));
-        return "unknown-host";
+    const std::string& RequireHardwareId(const std::string& id)
+    {
+        if (id.empty())
+            throw PwfHardwareIdError("This PC has no Windows machine id (MachineGuid in "
+                "HKLM\\SOFTWARE\\Microsoft\\Cryptography), so a license cannot be bound to it");
+        return id;
     }
 
     bool EndsSession(const std::string& code)
@@ -599,7 +604,7 @@ PwfResponse PwfClient::Login(const std::string& licenseKey)
         throw std::invalid_argument("The license key is required.");
     PwfResponse response = SendEnvelope(L"/api/auth/login.php", {
         {"license_key", licenseKey},
-        {"hwid", hardwareId_}
+        {"hwid", RequireHardwareId(hardwareId_)}
     });
     if (response.Success())
     {
@@ -727,7 +732,7 @@ PwfResponse PwfClient::AccountLogin(const std::string& username, const std::stri
     PwfResponse response = SendPlain(L"/api/auth/account-login.php", {
         {"username", TrimAscii(username)},
         {"password", password},
-        {"hwid", hardwareId_}
+        {"hwid", RequireHardwareId(hardwareId_)}
     });
     if (response.Success())
     {
@@ -898,7 +903,7 @@ std::string PwfClient::SessionId() const
 
 std::string PwfClient::HardwareId() const
 {
-    return hardwareId_;
+    return RequireHardwareId(hardwareId_);
 }
 
 int PwfClient::HeartbeatSeconds() const
@@ -1048,7 +1053,7 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         requestPath.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
     InternetHandle session(WinHttpOpen(
-        L"PwfAuthCpp/1.5 (+https://pwfauth.com)",
+        L"PwfAuthCpp/1.6 (+https://pwfauth.com)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,

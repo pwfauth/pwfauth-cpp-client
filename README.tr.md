@@ -60,6 +60,28 @@ bin\Debug\PWFAuthCpp.exe
 
 Uygulama, giriş penceresini göstermeden önce çevrimdışı bir AES/HMAC gidiş-dönüş öz testi çalıştırır. Gerçek bir giriş için yine de uygulama gizli anahtarı ve geçerli bir anahtar gerekir
 
+## Makine kimliği: 2026-11-29 (1.6)
+
+`PwfClient`, bir lisansı kayıt defterinin 64 bit görünümünden okunan Windows MachineGuid değerine bağlar: .NET, Python ve Node paketlerinin gönderdiği kimliğin aynısı, artık 32 bit programlarda da. Windows MachineGuid vermediğinde 1.5 ve önceki sürümler bunun yerine bilgisayar adını, o da alınamazsa `unknown-host` gönderiyordu; başka bilgisayarlar da bu değerleri paylaşabilir. 1.6 uydurma hiçbir şey göndermez: böyle bir bilgisayarda `Login`, `AccountLogin` ve `HardwareId()` `PwfHardwareIdError` hatası verir
+
+```cpp
+try
+{
+    PwfResponse login = client.Login(licenseKey);
+    if (!login.Success())
+        return ShowError(login.Message());
+}
+catch (const PwfHardwareIdError& error)
+{
+    return ShowError(error.what());   // this PC has no Windows machine id
+}
+```
+
+- MachineGuid'i olan her bilgisayar öncekiyle tamamen aynı kimliği gönderir, bu yüzden hiçbir anahtarın taşınması gerekmez
+- User-Agent artık `PwfAuthCpp/1.6`
+
+Yeni `PwfClient.h` ve `PwfClient.cpp` dosyalarını projenize kopyalayın; `ServerPublicKey.h` ve `ProductionPolicy.h` değişmedi
+
 ## Korumalı dosyalar: 2026-11-07 (1.5)
 
 Korumalı dosya, programınızın ihtiyaç duyduğu, PWF Auth sunucusunda tutulan ve yalnızca oturum açmış bir programa verilen dosyadır (panelden ekleyin: App settings → Files). Bir DLL içindeki kontrol yamalanarak kaldırılabilir, ama sunucuda kalan bir parça kaldırılamaz: DLL'nin onsuz çalışamayacağı bir şeyi korumalı dosyada tutun, böylece oturum açmayı atlayan bir kopyanın çalıştıracak hiçbir şeyi olmaz. `PwfClient` artık şunları içeriyor:

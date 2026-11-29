@@ -43,6 +43,15 @@ public:
     using std::runtime_error::runtime_error;
 };
 
+// This PC has no Windows machine id (MachineGuid) to bind a license to. Login, AccountLogin and
+// HardwareId() throw it rather than send a stand-in such as the computer name, which other PCs
+// could share
+class PwfHardwareIdError : public std::runtime_error
+{
+public:
+    using std::runtime_error::runtime_error;
+};
+
 class PwfResponse
 {
 public:
@@ -165,6 +174,8 @@ public:
 
     bool IsSignedIn() const;
     std::string SessionId() const;
+    // The Windows MachineGuid this client binds licenses to (64-bit registry view). Throws
+    // PwfHardwareIdError when Windows gives none
     std::string HardwareId() const;
     int HeartbeatSeconds() const;
 
