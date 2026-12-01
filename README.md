@@ -87,6 +87,19 @@ bin\Debug\PWFAuthCpp.exe
 The application runs an offline AES/HMAC round-trip self-test before showing the
 sign-in window. A real login still requires the application secret and a valid key
 
+## Only a success keeps the heartbeat going (1.7.1)
+
+An encrypted failure with a code the client does not know (a code added later, a server error) used to
+start every count over, so a server that never confirmed the session again left the program running.
+It is now a beat without an answer: `maxHeartbeatFailures` in a row end the session with `NETWORK_LOST`,
+and an encrypted `RATE_LIMITED` uses the `maxRateLimitedBeats` budget. Replies already had a size limit
+in this client: 4 MB, and 24 MB for a protected file
+
+- The User-Agent is now `PwfAuthCpp/1.7.1`
+
+Copy the new `PwfClient.cpp` into your project; `PwfClient.h`, `ServerPublicKey.h` and
+`ProductionPolicy.h` are unchanged
+
 ## Signed replies, version 2 (1.7)
 
 Every request now sends `X-PWF-Reply-Version: 2`, and `PwfClient` accepts a reply only when the

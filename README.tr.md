@@ -60,6 +60,14 @@ bin\Debug\PWFAuthCpp.exe
 
 Uygulama, giriş penceresini göstermeden önce çevrimdışı bir AES/HMAC gidiş-dönüş öz testi çalıştırır. Gerçek bir giriş için yine de uygulama gizli anahtarı ve geçerli bir anahtar gerekir
 
+## Heartbeat'i yalnızca başarılı bir yanıt sürdürür (1.7.1)
+
+İstemcinin tanımadığı bir kod taşıyan şifreli bir hata (sonradan eklenen bir kod, bir sunucu hatası) eskiden bütün sayaçları sıfırlıyordu; bu yüzden oturumu artık onaylamayan bir sunucu programın çalışmasını engellemiyordu. Artık cevapsız bir heartbeat sayılır: art arda `maxHeartbeatFailures` kez olursa oturum `NETWORK_LOST` ile kapanır, şifreli bir `RATE_LIMITED` ise `maxRateLimitedBeats` sınırından düşer. Yanıt boyutunun bu istemcide zaten bir sınırı vardı: 4 MB, korumalı bir dosya için 24 MB
+
+- User-Agent artık `PwfAuthCpp/1.7.1`
+
+Yeni `PwfClient.cpp` dosyasını projenize kopyalayın; `PwfClient.h`, `ServerPublicKey.h` ve `ProductionPolicy.h` değişmedi
+
 ## İmzalı yanıtlar, 2. sürüm (1.7)
 
 Her istek artık `X-PWF-Reply-Version: 2` gönderir ve `PwfClient` bir yanıtı ancak sunucunun imzası (PWF-REPLY-V2) o isteğin sorgu dizesini (query string), `Authorization` başlığını ve uygulama gizli anahtarını da kapsıyorsa kabul eder. Bir çağrıyı başka bir uygulamaya o uygulamanın gizli anahtarıyla gönderen ya da isteği yolda değiştiren bir proxy, istemcinin `PwfSecurityError` ile reddettiği bir yanıt alır; eski yöntemle (PWF-REPLY-V1) imzalanmış bir yanıt da reddedilir

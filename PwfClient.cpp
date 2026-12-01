@@ -1053,7 +1053,7 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         requestPath.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
     InternetHandle session(WinHttpOpen(
-        L"PwfAuthCpp/1.7 (+https://pwfauth.com)",
+        L"PwfAuthCpp/1.7.1 (+https://pwfauth.com)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,
@@ -1160,14 +1160,14 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
 
 void PwfClient::HeartbeatLoop()
 {
-    // Only an encrypted reply proves the license server answered: nothing else can seal
-    // one. Every other outcome is an unanswered beat: no reply, a reply that fails
-    // verification, a forged plain "success" (PwfSecurityError), and plain refusals,
-    // which the server sends when it cannot verify the request at all. The commonest of
-    // those is its replay check rejecting a clock more than five minutes off. Treating
-    // any parsed reply as an answer (as 1.0 did) let an app whose clock was moved run
-    // forever, deaf to bans.
-    int unanswered = 0;     // beats in a row without an encrypted reply (not 429)
+    // Only an encrypted success confirms the session: nothing but the license server can seal
+    // one. Every other outcome is a beat without an answer: no reply, a reply that fails
+    // verification or is too large, a forged plain "success" (PwfSecurityError), a plain
+    // refusal (the server sends those when it cannot verify the request at all) and, since
+    // 1.7.1, an encrypted failure this client does not know. The commonest plain refusal is
+    // the replay check rejecting a clock more than five minutes off. Treating any parsed
+    // reply as an answer (as 1.0 did) let an app whose clock was moved run forever, deaf to bans
+    int unanswered = 0;     // beats in a row without an encrypted success (not 429)
     int plainRefusals = 0;  //   ...of which were plain refusals from the server
     int clockRefusals = 0;  //   ...of which blamed this computer's clock
     int rateLimited = 0;    // beats in a row answered with HTTP 429
@@ -1235,16 +1235,38 @@ void PwfClient::HeartbeatLoop()
             continue;
         }
 
-        // Encrypted: the server is reachable and the clock is fine. Every count starts
-        // over, and neither kind of failure resets the other, so alternating them cannot
-        // keep the loop alive either.
-        unanswered = plainRefusals = clockRefusals = rateLimited = 0;
-        if (!response.Success() && EndsSession(response.ErrorCode()))
+        // Encrypted: the server is reachable and the clock is fine
+        plainRefusals = clockRefusals = 0;
+        if (response.Success())
+        {
+            // A success: every count starts over
+            unanswered = rateLimited = 0;
+            continue;
+        }
+        if (EndsSession(response.ErrorCode()))
         {
             EndSession(response.ErrorCode(), response.Message());
             return;
         }
-        // An unknown encrypted failure: transient, keep beating.
+        // 1.7.1: a failure this client does not know (a code added later, a server error) is not
+        // an answer. Up to 1.7 it started every count over, so a server that never confirmed the
+        // session again left the app running for good. A rate limit keeps its own, larger budget,
+        // and neither count resets the other, so alternating them cannot keep the loop alive either
+        if (response.statusCode == TooManyRequests || response.ErrorCode() == "RATE_LIMITED")
+        {
+            if (++rateLimited >= maxRateLimitedBeats_)
+            {
+                EndSession("NETWORK_LOST", NetworkLostMessage);
+                return;
+            }
+            continue;
+        }
+        if (++unanswered >= maxHeartbeatFailures_)
+        {
+            // The clock was fine on this beat, so the streak is not the clock's fault
+            EndSession("NETWORK_LOST", NetworkLostMessage);
+            return;
+        }
     }
 }
 

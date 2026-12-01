@@ -60,6 +60,14 @@ bin\Debug\PWFAuthCpp.exe
 
 应用在显示登录窗口之前，会先离线运行一次 AES/HMAC 往返自检。真正登录仍需要应用密钥和有效的许可证密钥
 
+## 只有成功才能让心跳继续（1.7.1）
+
+以前，带有客户端不认识的错误码的加密失败（后来新增的错误码、服务器错误）会把所有计数清零，所以服务器即使不再确认会话，程序也会一直运行。现在它算作一次没有答复的心跳：连续 `maxHeartbeatFailures` 次即以 `NETWORK_LOST` 结束会话，加密的 `RATE_LIMITED` 则计入 `maxRateLimitedBeats` 的额度。回复大小在这个客户端里本来就有上限：4 MB，受保护的文件为 24 MB
+
+- User-Agent 现在是 `PwfAuthCpp/1.7.1`
+
+把新的 `PwfClient.cpp` 复制到你的项目中；`PwfClient.h`、`ServerPublicKey.h` 和 `ProductionPolicy.h` 没有变化
+
 ## 签名回复第二版（1.7）
 
 现在每个请求都会发送 `X-PWF-Reply-Version: 2`，只有当服务器的签名（PWF-REPLY-V2）还覆盖了该请求的查询字符串、`Authorization` 请求头和应用密钥时，`PwfClient` 才会接受回复。代理如果用另一个应用的密钥把请求发给那个应用，或者在途中改动请求，得到的回复都会被客户端以 `PwfSecurityError` 拒绝，用旧方式（PWF-REPLY-V1）签名的回复也一样
