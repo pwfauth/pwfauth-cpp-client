@@ -417,14 +417,14 @@ namespace
         return id;
     }
 
-    bool EndsSession(const std::string& code)
+    bool TerminalCode(const std::string& code)
     {
-        static const std::array<const char*, 22> codes = {
+        static const std::array<const char*, 23> codes = {
             "BANNED", "PAUSED", "EXPIRED", "HWID_RESET", "MAINTENANCE",
             "SESSION_REVOKED", "SESSION_EXPIRED", "SESSION_MISMATCH", "NETWORK_LOST",
             "KEY_BANNED", "KEY_PAUSED", "KEY_EXPIRED", "KEY_REVOKED", "KEY_NOT_FOUND",
             "HWID_MISMATCH", "SESSION_NOT_FOUND", "APP_DISABLED", "INVALID_KEY",
-            "REVOKED", "DISABLED", "ACCOUNT_BANNED", "ACCOUNT_EXPIRED"
+            "REVOKED", "DISABLED", "ACCOUNT_BANNED", "ACCOUNT_EXPIRED", "CLIENT_TOO_OLD"
         };
         return std::any_of(codes.begin(), codes.end(),
             [&code](const char* value) { return code == value; });
@@ -541,7 +541,7 @@ private:
 
 bool PwfResponse::Success() const
 {
-    return data.is_object() && data.value("success", false);
+    return data.is_object() && data.contains("success") && data.at("success") == true;
 }
 
 std::string PwfResponse::ErrorCode() const
@@ -598,6 +598,119 @@ PwfClient::~PwfClient()
     StopHeartbeat();
 }
 
+bool PwfClient::EndsSession(const std::string& code)
+{
+    return TerminalCode(code);
+}
+
+void PwfClient::BeginSession(const PwfResponse& reply, const std::string& key)
+{
+    const auto session = JsonText(reply.data, "session_id");
+    if (TrimAscii(session).empty() || session == "null" ||
+        !reply.data.contains("user") || !reply.data.at("user").is_object())
+        throw PwfSecurityError("Incomplete session.");
+    auto id = JsonText(reply.data.at("user"), "support_id");
+    if (id.size() != 8 || id.find_first_not_of("0123456789") != std::string::npos)
+        id.clear();
+    auto interval = reply.data.find("heartbeat_interval");
+    const int seconds = interval != reply.data.end() && interval->is_number_integer() ?
+        interval->get<int>() : 30;
+    auto items = reply.data.find("addons");
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    sessionId_ = session;
+    licenseKey_ = key;
+    supportId_ = id;
+    heartbeatSeconds_ = std::clamp(seconds, 5, 3600);
+    addons_ = items != reply.data.end() && items->is_array() ? *items : nlohmann::json::array();
+}
+
+std::string PwfClient::RequireSession() const
+{
+    auto id = SessionId();
+    if (id.empty()) throw std::logic_error("Sign in first.");
+    return id;
+}
+
+std::string PwfClient::SupportId() const
+{
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    return supportId_;
+}
+
+nlohmann::json PwfClient::Addons() const
+{
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    return addons_;
+}
+
+void PwfClient::UpdateAddons(const std::string& session, const PwfResponse& reply)
+{
+    auto items = reply.data.find("addons");
+    if (!reply.Success() || items == reply.data.end() || !items->is_array()) return;
+    std::lock_guard<std::mutex> lock(stateMutex_);
+    if (sessionId_ == session) addons_ = *items;
+}
+
+PwfResponse PwfClient::CreateTrial()
+{
+    if (IsSignedIn()) throw std::logic_error("Sign out before starting a trial.");
+    return SendPlain(L"/api/auth/trial.php", {{"hwid", RequireHardwareId(hardwareId_)}});
+}
+
+PwfResponse PwfClient::CheckUpdate(const std::string& version)
+{
+    if (TrimAscii(version).empty()) throw std::invalid_argument("A version is required.");
+    std::string key;
+    {
+        std::lock_guard<std::mutex> lock(stateMutex_);
+        key = licenseKey_;
+    }
+    return SendEnvelope(L"/api/update/check.php", {
+        {"v", version}, {"channel", "stable"}, {"hwid", RequireHardwareId(hardwareId_)}, {"license_key", key}
+    });
+}
+
+PwfResponse PwfClient::GetAddons()
+{
+    const auto session = RequireSession();
+    auto reply = SendEnvelope(L"/api/auth/addons.php", {{"session_id", session}});
+    UpdateAddons(session, reply);
+    return reply;
+}
+
+PwfResponse PwfClient::RedeemAddon(const std::string& key)
+{
+    const auto session = RequireSession();
+    if (TrimAscii(key).empty()) throw std::invalid_argument("Enter an add-on key.");
+    auto reply = SendEnvelope(L"/api/auth/redeem-addon.php",
+        {{"session_id", session}, {"addon_key", TrimAscii(key)}});
+    UpdateAddons(session, reply);
+    return reply;
+}
+
+PwfResponse PwfClient::Variable(const std::string& action, const std::string& name, const std::string& value)
+{
+    nlohmann::json body = {{"session_id", RequireSession()}, {"action", action}};
+    if (action != "list")
+    {
+        if (name.empty() || name.size() > 64 ||
+            name.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.-") != std::string::npos)
+            throw std::invalid_argument("Invalid variable name.");
+        body["name"] = name;
+    }
+    if (action == "set")
+    {
+        if (value.size() > 4096) throw std::invalid_argument("Value exceeds 4 KiB.");
+        body["value"] = value;
+    }
+    return SendEnvelope(L"/api/auth/var.php", body);
+}
+
+PwfResponse PwfClient::GetVariable(const std::string& name) { return Variable("get", name, {}); }
+PwfResponse PwfClient::SetVariable(const std::string& name, const std::string& value) { return Variable("set", name, value); }
+PwfResponse PwfClient::DeleteVariable(const std::string& name) { return Variable("delete", name, {}); }
+PwfResponse PwfClient::ListVariables() { return Variable("list", {}, {}); }
+
 PwfResponse PwfClient::Login(const std::string& licenseKey)
 {
     if (licenseKey.empty())
@@ -607,21 +720,7 @@ PwfResponse PwfClient::Login(const std::string& licenseKey)
         {"hwid", RequireHardwareId(hardwareId_)}
     });
     if (response.Success())
-    {
-        const std::string session = response.data.value("session_id", std::string{});
-        if (session.empty())
-            throw std::runtime_error("The login reply did not contain a session ID.");
-        std::lock_guard<std::mutex> lock(stateMutex_);
-        sessionId_ = session;
-        licenseKey_ = licenseKey;
-        if (response.data.contains("heartbeat_interval") &&
-            response.data["heartbeat_interval"].is_number_integer())
-        {
-            const int interval = response.data["heartbeat_interval"].get<int>();
-            if (interval > 0)
-                heartbeatSeconds_ = (std::max)(5, interval);
-        }
-    }
+        BeginSession(response, licenseKey);
     return response;
 }
 
@@ -636,11 +735,13 @@ PwfResponse PwfClient::Heartbeat()
     }
     if (session.empty())
         throw std::runtime_error("Not signed in; call Login before Heartbeat.");
-    return SendEnvelope(L"/api/auth/heartbeat.php", {
+    auto result = SendEnvelope(L"/api/auth/heartbeat.php", {
         {"session_id", session},
         {"license_key", license},
         {"hwid", hardwareId_}
     });
+    UpdateAddons(session, result);
+    return result;
 }
 
 PwfResponse PwfClient::Logout()
@@ -665,6 +766,8 @@ PwfResponse PwfClient::Logout()
         std::lock_guard<std::mutex> lock(stateMutex_);
         sessionId_.clear();
         licenseKey_.clear();
+        supportId_.clear();
+        addons_.clear();
         return response;
     }
     catch (...)
@@ -672,6 +775,8 @@ PwfResponse PwfClient::Logout()
         std::lock_guard<std::mutex> lock(stateMutex_);
         sessionId_.clear();
         licenseKey_.clear();
+        supportId_.clear();
+        addons_.clear();
         throw;
     }
 }
@@ -729,29 +834,15 @@ PwfResponse PwfClient::AccountLogin(const std::string& username, const std::stri
 {
     if (TrimAscii(username).empty())
         throw std::invalid_argument("The username is required.");
+    if (password.empty())
+        throw std::invalid_argument("A password is required.");
     PwfResponse response = SendPlain(L"/api/auth/account-login.php", {
         {"username", TrimAscii(username)},
         {"password", password},
         {"hwid", RequireHardwareId(hardwareId_)}
     });
     if (response.Success())
-    {
-        const std::string session = response.data.value("session_id", std::string{});
-        if (session.empty())
-            throw std::runtime_error("The account login reply did not contain a session ID.");
-        std::lock_guard<std::mutex> lock(stateMutex_);
-        sessionId_ = session;
-        // An account session is "user:<id>" on the server, not a key: no key from an
-        // earlier Login may ride along, or the heartbeat is refused (SESSION_MISMATCH).
-        licenseKey_ = JsonText(response.data, "license_key");
-        if (response.data.contains("heartbeat_interval") &&
-            response.data["heartbeat_interval"].is_number_integer())
-        {
-            const int interval = response.data["heartbeat_interval"].get<int>();
-            if (interval > 0)
-                heartbeatSeconds_ = (std::max)(5, interval);
-        }
-    }
+        BeginSession(response, JsonText(response.data, "license_key"));
     return response;
 }
 
@@ -760,6 +851,8 @@ PwfResponse PwfClient::ChangeAccountPassword(const std::string& username, const 
 {
     if (TrimAscii(username).empty())
         throw std::invalid_argument("The username is required.");
+    if (currentPassword.empty())
+        throw std::invalid_argument("The current password is required.");
     if (newPassword.empty())
         throw std::invalid_argument("The new password is required.");
     return SendPlain(L"/api/auth/change-password.php", {
@@ -802,6 +895,21 @@ PwfResponse PwfClient::RedeemKey(const std::string& licenseKey)
     });
 }
 
+namespace {
+ByteVector VerifiedResourceBytes(const nlohmann::json& data)
+{
+    // The server never serves an empty file: its mark is always in the bytes
+    const std::string encoded = JsonText(data, "data");
+    if (encoded.empty())
+        throw PwfSecurityError("The reply did not contain the protected file");
+    ByteVector bytes = Base64Decode(encoded);
+    if (!ConstantTimeEquals(HexLower(Sha256(std::string(bytes.begin(), bytes.end()))),
+        JsonText(data, "sha256")))
+        throw PwfSecurityError("The protected file does not match its SHA-256");
+    return bytes;
+}
+}
+
 PwfResource PwfClient::GetResource(const std::string& name)
 {
     // The server answers an empty name with the list, not with a file
@@ -819,15 +927,7 @@ PwfResource PwfClient::GetResource(const std::string& name)
     if (!resource.Success())
         return resource;
 
-    // The server never serves an empty file: its mark is always in the bytes
-    const std::string encoded = JsonText(resource.data, "data");
-    if (encoded.empty())
-        throw PwfSecurityError("The reply did not contain the protected file");
-    ByteVector bytes = Base64Decode(encoded);
-    if (!ConstantTimeEquals(HexLower(Sha256(std::string(bytes.begin(), bytes.end()))),
-        JsonText(resource.data, "sha256")))
-        throw PwfSecurityError("The protected file does not match its SHA-256");
-
+    auto bytes = VerifiedResourceBytes(resource.data);
     // The file stays in bytes only, not a second time as base64 in the reply
     resource.bytes = std::move(bytes);
     resource.data.erase("data");
@@ -1053,7 +1153,7 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         requestPath.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
     InternetHandle session(WinHttpOpen(
-        L"PwfAuthCpp/1.7.1 (+https://pwfauth.com)",
+        L"PwfAuthCpp/1.8.0 (+https://pwfauth.com)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,
@@ -1204,6 +1304,12 @@ void PwfClient::HeartbeatLoop()
         if (stopHeartbeat_)
             return;
 
+        // The transport verifies the signature even on a plain version refusal.
+        if (replied && response.ErrorCode() == "CLIENT_TOO_OLD")
+        {
+            EndSession("CLIENT_TOO_OLD", "Install the latest version of the app.");
+            return;
+        }
         if (!replied || !response.isEnveloped)
         {
             // Shared IPs get rate limited legitimately, so 429 has its own, larger budget.
@@ -1277,6 +1383,8 @@ void PwfClient::EndSession(const std::string& code, const std::string& message)
         std::lock_guard<std::mutex> lock(stateMutex_);
         sessionId_.clear();
         licenseKey_.clear();
+        supportId_.clear();
+        addons_.clear();
         callback = sessionEnded_;
     }
     stopHeartbeat_ = true;
@@ -1290,7 +1398,13 @@ bool PwfClient::ProtocolSelfTest()
     {
         CryptoEnvelope envelope(std::string(64, 'a'));
         const std::string plain = R"({"success":true,"message":"PWF Auth crypto test"})";
-        return envelope.Decrypt(envelope.Encrypt(plain)) == plain;
+        auto sealed = envelope.Encrypt(plain);
+        if (envelope.Decrypt(sealed) != plain) return false;
+        auto altered = nlohmann::json::parse(sealed);
+        altered["s"] = std::string(64, '0');
+        try { envelope.Decrypt(altered.dump()); }
+        catch (const std::runtime_error&) { return true; }
+        return false;
     }
     catch (...)
     {

@@ -107,6 +107,17 @@ public:
 
     PwfResponse Login(const std::string& licenseKey);
     PwfResponse Heartbeat();
+    PwfResponse CreateTrial();
+    PwfResponse CheckUpdate(const std::string& version);
+    PwfResponse GetAddons();
+    PwfResponse RedeemAddon(const std::string& key);
+    PwfResponse GetVariable(const std::string& name);
+    PwfResponse SetVariable(const std::string& name, const std::string& value);
+    PwfResponse DeleteVariable(const std::string& name);
+    PwfResponse ListVariables();
+    std::string SupportId() const;
+    nlohmann::json Addons() const;
+    static bool EndsSession(const std::string& code);
     PwfResponse Logout();
 
     // Moves a license to a new PC, instantly: unbinds the key from every computer it
@@ -197,6 +208,10 @@ private:
     HttpReply HttpPost(const std::wstring& path, const std::string& body) const;
     HttpReply HttpPostTo(const std::string& origin, const std::wstring& path, const std::string& body,
         unsigned long& sendError) const;
+    void BeginSession(const PwfResponse& reply, const std::string& key);
+    std::string RequireSession() const;
+    void UpdateAddons(const std::string& session, const PwfResponse& reply);
+    PwfResponse Variable(const std::string& action, const std::string& name, const std::string& value);
     void HeartbeatLoop();
     void EndSession(const std::string& code, const std::string& message);
 
@@ -214,6 +229,8 @@ private:
     mutable std::mutex stateMutex_;
     std::string sessionId_;
     std::string licenseKey_;
+    std::string supportId_;
+    nlohmann::json addons_ = nlohmann::json::array();
     int heartbeatSeconds_ = 60;
     SessionEndedCallback sessionEnded_;
 

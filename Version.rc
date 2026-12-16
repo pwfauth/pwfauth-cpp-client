@@ -1,0 +1,25 @@
+#include <winver.h>
+#include "resource.h"
+1 VERSIONINFO
+FILEVERSION PWF_VERSION
+PRODUCTVERSION PWF_VERSION
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0"
+        BEGIN
+            VALUE "CompanyName", "PWF Auth"
+            VALUE "FileDescription", "PWF Auth C++ desktop sample"
+            VALUE "FileVersion", PWF_VERSION_STRING
+            VALUE "OriginalFilename", "PWFAuthCpp.exe"
+            VALUE "ProductName", "PWF Auth"
+            VALUE "ProductVersion", PWF_VERSION_STRING
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x409, 1200
+    END
+END

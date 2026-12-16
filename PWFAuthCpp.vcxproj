@@ -99,12 +99,16 @@
   <ItemGroup>
     <ClInclude Include="PwfClient.h" />
     <ClInclude Include="resource.h" />
+    <ClInclude Include="Desktop.h" />
     <ClInclude Include="ProductionPolicy.h" />
     <ClInclude Include="ServerPublicKey.h" />
   </ItemGroup>
   <ItemGroup>
     <None Include="README.md" />
     <None Include="vcpkg.json" />
+  </ItemGroup>
+  <ItemGroup>
+    <ResourceCompile Include="Version.rc" />
   </ItemGroup>
   <Target Name="RestoreVcpkgDependencies" BeforeTargets="PrepareForBuild"
           Condition="!Exists('$(ProjectDir).vcpkg_installed\x64-windows\include\nlohmann\json.hpp')">
