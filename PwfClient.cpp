@@ -846,6 +846,37 @@ PwfResponse PwfClient::AccountLogin(const std::string& username, const std::stri
     return response;
 }
 
+PwfResponse PwfClient::ForgotPassword(const std::string& username, const std::string& email)
+{
+    if (username.empty() || email.empty())
+        throw std::invalid_argument("Missing password recovery fields.");
+    return SendPlain(L"/api/auth/forgot-password.php", {
+        {"username", username},
+        {"email", email}
+    });
+}
+
+PwfResponse PwfClient::ResetPassword(const std::string& code, const std::string& newPassword)
+{
+    if (code.empty() || newPassword.empty())
+        throw std::invalid_argument("Missing password recovery fields.");
+    return SendPlain(L"/api/auth/reset-password.php", {
+        {"code", code},
+        {"new_password", newPassword}
+    });
+}
+
+PwfResponse PwfClient::ResetPasswordWithOtp(const std::string& code, const std::string& newPassword, const std::string& otp)
+{
+    if (code.empty() || newPassword.empty() || otp.empty())
+        throw std::invalid_argument("Missing password recovery fields.");
+    return SendPlain(L"/api/auth/reset-password.php", {
+        {"code", code},
+        {"new_password", newPassword},
+        {"otp", otp}
+    });
+}
+
 PwfResponse PwfClient::ChangeAccountPassword(const std::string& username, const std::string& currentPassword,
     const std::string& newPassword)
 {
@@ -1153,7 +1184,7 @@ PwfClient::HttpReply PwfClient::HttpPostTo(const std::string& origin, const std:
         requestPath.append(parts.lpszExtraInfo, parts.dwExtraInfoLength);
 
     InternetHandle session(WinHttpOpen(
-        L"PwfAuthCpp/1.8.0 (+https://pwfauth.com)",
+        L"PwfAuthCpp/1.9.0 (+https://pwfauth.com)",
         WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY,
         WINHTTP_NO_PROXY_NAME,
         WINHTTP_NO_PROXY_BYPASS,

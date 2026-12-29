@@ -195,7 +195,7 @@ struct Window
         primary = Login;
         LabelAt(L"PWF Auth",67,14,107,3,Ink,39);
         LabelAt(L"/     C++ desktop",183,21,160,1,Muted);
-        LabelAt(L"v1.8.0",695,21,65,0,Muted);
+        LabelAt(L"v1.9.0",695,21,65,0,Muted);
         Button(Portal,L"Customer portal  ↗",761,15,161,38);
         Panel(0,67,Width,1,Border,0);
         Panel(0,574,Width,1,Border,0);
@@ -326,7 +326,7 @@ struct Window
         case Diagnostics:
             Panel(x,169,w,219);
             LabelAt(L"Session summary",x+20,186,490,2);
-            LabelAt(L"Windows desktop client    /    1.8.0",x+20,229,547);
+            LabelAt(L"Windows desktop client    /    1.9.0",x+20,229,547);
             LabelAt(summary.account ? L"Sign-in    /    Account" : L"Sign-in    /    License key",x+20,264,547);
             LabelAt(L"Heartbeat    /    " + std::to_wstring(summary.seconds) + L"s",x+20,299,547);
             LabelAt(L"Reply verification    /    V2",x+20,334,547);

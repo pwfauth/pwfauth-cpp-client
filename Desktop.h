@@ -20,7 +20,7 @@ namespace desktop
 {
 using Text = std::wstring;
 using Json = nlohmann::json;
-inline constexpr char Version[] = "1.8.0";
+inline constexpr char Version[] = "1.9.0";
 
 inline Text Wide(const std::string& value)
 {

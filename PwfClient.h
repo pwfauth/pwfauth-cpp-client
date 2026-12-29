@@ -144,6 +144,12 @@ public:
     // call StartHeartbeat afterwards, the kill switch works the same way.
     // Refusals: INVALID_CREDENTIALS, BANNED, PAUSED, EXPIRED, HWID_MISMATCH, MAINTENANCE.
     PwfResponse AccountLogin(const std::string& username, const std::string& password);
+    // Send a 15-minute code to the verified customer email. Success does not confirm delivery.
+    PwfResponse ForgotPassword(const std::string& username, const std::string& email);
+    // Reset a customer password with the emailed code. Sign in again afterwards.
+    PwfResponse ResetPassword(const std::string& code, const std::string& newPassword);
+    // Also supply the six-digit authenticator code as text when two-step verification is on.
+    PwfResponse ResetPasswordWithOtp(const std::string& code, const std::string& newPassword, const std::string& otp);
     // Changes an account's password; every session of the account is signed out.
     PwfResponse ChangeAccountPassword(const std::string& username, const std::string& currentPassword,
         const std::string& newPassword);

@@ -1,14 +1,24 @@
 <p align="center"><b>English</b> · <a href="README.ar.md">العربية</a> · <a href="README.tr.md">Türkçe</a> · <a href="README.zh-CN.md">简体中文</a></p>
 
-# PWF Auth for Windows · C++ 1.8.0
+# PWF Auth for Windows · C++ 1.9.0
 
 Try a license key on a Windows PC, then pause it in your [PWF Auth dashboard](https://pwfauth.com/). The next heartbeat takes the sample back to sign-in and explains why. You can also try a customer account, grant an add-on or fetch a protected file.
 
 ![Sign-in screen with license and account options](docs/login.png)
 
+## Customer password recovery (1.9.0)
+
+Request a code with the username and the email verified in the customer portal. Show the same message for every accepted request. In a separate step, submit the single-use code within 15 minutes and a new password (10 to 72 bytes). Use the third method instead of the second when two-factor authentication is enabled. Pass the six digits as a string. After success, sign in again. Never log passwords or codes.
+
+~~~text
+ForgotPassword(username, email)
+ResetPassword(code, newPassword)
+ResetPasswordWithOtp(code, newPassword, otp)
+~~~
+
 ## Run the sample
 
-1. Download the [1.8.0 source ZIP](https://github.com/pwfauth/pwfauth-cpp-client/releases/tag/v1.8.0). Compare its `Get-FileHash` SHA-256 with the published checksum and extract it.
+1. Download the [1.9.0 source ZIP](https://github.com/pwfauth/pwfauth-cpp-client/releases/tag/v1.9.0). Compare its `Get-FileHash` SHA-256 with the published checksum and extract it.
 2. Install Visual Studio 2026 with **Desktop development with C++**, the Windows SDK and vcpkg. Open `PWFAuthCpp.slnx`, select **Release / x64** and press **Ctrl+F5**. The first build restores nlohmann-json from the pinned vcpkg manifest.
 3. Enter the 64-character app secret from **App settings** in the masked field. Use a test app. You can also supply `PWFAUTH_SECRET` to the process before launch. The sample reads it once, removes it from its own environment and never writes it to a config file.
 4. Sign in with a test key. The first successful login may bind this PC. Choose **Account** for username and password sign-in or registration. Registration can consume a license. **Start a free trial** uses this device’s trial if your app allows it.
@@ -21,7 +31,7 @@ Try a license key on a Windows PC, then pause it in your [PWF Auth dashboard](ht
 - **Add-ons** follows the latest heartbeat. Grant an add-on in the dashboard and watch it appear, refresh manually or redeem a one-use add-on key.
 - **Protected files** lists accessible names. Choose a file and a new destination. The app verifies the response and SHA-256 before saving. It skips modules and never launches a download.
 - **User variables** lets you store a preference such as `theme` with value `dark`. List the names, read it back or delete it. Names accept 1–64 ASCII letters, digits, dots, underscores or hyphens. Values are limited to 4 KiB in UTF-8. Keep secrets out of variables.
-- **Change password** ends all sessions for that account. **Check for updates** compares `1.8.0` with your app’s stable channel. It does not install anything.
+- **Change password** ends all sessions for that account. **Check for updates** compares `1.9.0` with your app’s stable channel. It does not install anything.
 - **Customer portal** opens in your browser. **Sign out** ends the local session and requests server logout.
 
 ### Moving a license

@@ -12,7 +12,7 @@ try {
         & "$vs\MSBuild\Current\Bin\MSBuild.exe" PWFAuthCpp.vcxproj /t:Build "/p:Configuration=$config" /p:Platform=x64 "/p:PlatformToolset=$toolset" /m /nologo /v:minimal
         if ($LASTEXITCODE) { throw "Build failed in $config" }
         $app = Get-Item "bin\$config\PWFAuthCpp.exe"
-        if ($app.VersionInfo.ProductVersion -ne '1.8.0') { throw 'Unexpected product version' }
+        if ($app.VersionInfo.ProductVersion -ne '1.9.0') { throw 'Unexpected product version' }
         foreach ($arg in '--self-test','--ui-smoke') {
             $proc = Start-Process -FilePath $app.FullName -ArgumentList $arg -PassThru -WindowStyle Hidden
             if (!$proc.WaitForExit(20000)) { $proc.Kill(); throw "Timeout in $arg" }
